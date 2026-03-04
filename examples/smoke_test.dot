@@ -1,0 +1,19 @@
+// Smoke test: single codergen node that calls the Cursor CLI
+digraph smoke_test {
+    graph [
+        goal="Write a one-line Python script that prints Hello, Attractor!",
+        label="Smoke Test"
+    ]
+    rankdir=LR
+
+    start  [shape=Mdiamond, label="Start"]
+    done   [shape=Msquare, label="Done"]
+
+    write  [
+        shape=box,
+        label="Write Script",
+        prompt="Write a single Python file called hello.py that prints exactly: Hello, Attractor!\nOnly create the file, nothing else."
+    ]
+
+    start -> write -> done
+}

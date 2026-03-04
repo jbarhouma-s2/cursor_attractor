@@ -1,0 +1,37 @@
+// Pipeline demonstrating model stylesheet for per-node LLM configuration
+digraph styled_pipeline {
+    graph [
+        goal="Build a REST API endpoint with comprehensive testing",
+        label="Styled Pipeline",
+        model_stylesheet="
+            * { reasoning_effort: high; }
+            .fast { reasoning_effort: low; }
+            .critical { reasoning_effort: high; }
+            #final_review { reasoning_effort: high; }
+        "
+    ]
+    rankdir=LR
+    node [shape=box, timeout="900s"]
+
+    start        [shape=Mdiamond, label="Start"]
+    done         [shape=Msquare, label="Done"]
+
+    plan         [label="Plan API Design", class="critical",
+                  prompt="Design a REST API endpoint for: $goal"]
+    implement    [label="Implement", class="critical",
+                  prompt="Implement the REST API endpoint: $goal", goal_gate=true]
+    write_tests  [label="Write Tests", class="fast",
+                  prompt="Write comprehensive tests for the REST API"]
+    run_tests    [shape=parallelogram, label="Run Tests", tool_command="python -m pytest -v"]
+    final_review [label="Final Review",
+                  prompt="Do a final review of the implementation and tests for: $goal"]
+
+    start -> plan
+    plan -> implement
+    implement -> write_tests
+    write_tests -> run_tests
+    run_tests -> final_review [condition="outcome=success"]
+    run_tests -> implement    [condition="outcome=fail", label="Fix tests"]
+    final_review -> done      [condition="outcome=success"]
+    final_review -> implement [condition="outcome=fail", label="Fix issues"]
+}

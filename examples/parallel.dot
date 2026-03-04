@@ -1,0 +1,39 @@
+// Pipeline with parallel execution and fan-in
+digraph parallel_pipeline {
+    graph [
+        goal="Implement and review a feature with parallel code review",
+        label="Parallel Review Pipeline"
+    ]
+    rankdir=LR
+    node [shape=box, timeout="600s"]
+
+    start      [shape=Mdiamond, label="Start"]
+    done       [shape=Msquare, label="Done"]
+
+    plan       [label="Plan", prompt="Plan the implementation for: $goal"]
+    implement  [label="Implement", prompt="Implement the plan: $goal", goal_gate=true]
+
+    // Parallel fan-out: multiple reviewers run concurrently
+    fan_out    [shape=component, label="Parallel Reviews", join_policy="wait_all"]
+    review_sec [label="Security Review", prompt="Review the code for security issues"]
+    review_perf [label="Performance Review", prompt="Review the code for performance issues"]
+    review_style [label="Style Review", prompt="Review the code for style and readability"]
+    fan_in     [shape=tripleoctagon, label="Merge Reviews"]
+
+    merge      [label="Merge Feedback", prompt="Synthesize all review feedback and apply fixes"]
+
+    start -> plan
+    plan -> implement
+    implement -> fan_out
+
+    fan_out -> review_sec
+    fan_out -> review_perf
+    fan_out -> review_style
+
+    review_sec -> fan_in
+    review_perf -> fan_in
+    review_style -> fan_in
+
+    fan_in -> merge
+    merge -> done
+}

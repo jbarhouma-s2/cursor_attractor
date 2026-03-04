@@ -1,0 +1,36 @@
+// Pipeline with conditional branching and human review gate
+digraph feature_pipeline {
+    graph [
+        goal="Implement and validate a new feature",
+        label="Feature Implementation Pipeline",
+        default_max_retry=3
+    ]
+    rankdir=LR
+    node [shape=box, timeout="900s"]
+
+    start     [shape=Mdiamond, label="Start"]
+    done      [shape=Msquare, label="Done"]
+
+    plan      [label="Plan", prompt="Plan the implementation approach for: $goal"]
+    implement [label="Implement", prompt="Implement the feature: $goal", goal_gate=true]
+    test      [label="Test", prompt="Run tests and verify the implementation works"]
+    gate      [shape=diamond, label="Tests passing?"]
+
+    review_gate [
+        shape=hexagon,
+        label="Human Review",
+        type="wait.human"
+    ]
+
+    start -> plan
+    plan -> implement [condition="outcome=success"]
+    implement -> test [condition="outcome=success"]
+    implement -> plan [condition="outcome=fail", label="Re-plan"]
+    test -> gate
+
+    gate -> review_gate [label="Yes", condition="outcome=success"]
+    gate -> implement   [label="No", condition="outcome!=success"]
+
+    review_gate -> done     [label="[A] Approve"]
+    review_gate -> implement [label="[F] Request fixes"]
+}

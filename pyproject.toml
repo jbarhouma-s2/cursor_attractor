@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "attractor"
+version = "0.1.0"
+description = "DOT-based pipeline runner that orchestrates multi-stage AI workflows via directed graphs"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0",
+]
+
+[project.scripts]
+attractor = "attractor.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/attractor"]
+
+[tool.hatch.metadata]
+allow-direct-references = true

@@ -1,0 +1,22 @@
+// Simple hello world pipeline: plan -> implement -> review -> done
+digraph hello_world {
+    graph [
+        goal="Create a hello world Python script",
+        label="Hello World Pipeline"
+    ]
+    rankdir=LR
+    node [shape=box, timeout="300s"]
+
+    start       [shape=Mdiamond, label="Start"]
+    plan        [label="Plan", prompt="Plan how to create a hello world script for: $goal"]
+    implement   [label="Implement", prompt="Write the code based on the plan. $goal", goal_gate=true]
+    review      [label="Review", prompt="Review the code for correctness and best practices"]
+    done        [shape=Msquare, label="Done"]
+
+    start -> plan
+    plan -> implement
+    implement -> review [condition="outcome=success"]
+    implement -> plan   [condition="outcome=fail", label="Retry plan"]
+    review -> done      [condition="outcome=success"]
+    review -> implement [condition="outcome=fail", label="Fix code"]
+}
