@@ -57,6 +57,27 @@ class WaitForHumanHandler(Handler):
         self.interviewer = interviewer or AutoApproveInterviewer()
 
     def execute(self, node: "Node", context: "Context", graph: "Graph", logs_root: Path) -> Outcome:
+        # Freeform text input mode: collect free text from the user and store it
+        # in the context under the key specified by human.freeform.context_key
+        # (defaults to "human.freeform.text"). The single outgoing edge is taken
+        # unconditionally.
+        if node.attrs.get("human.freeform", "").lower() == "true":
+            prompt_text = node.label or "Enter your input:"
+            question = Question(
+                text=prompt_text,
+                type=QuestionType.FREEFORM,
+                stage=node.id,
+            )
+            answer = self.interviewer.ask(question)
+            context_key = node.attrs.get("human.freeform.context_key", "human.freeform.text")
+            edges = graph.outgoing_edges(node.id)
+            next_ids = [edges[0].to_node] if edges else []
+            return Outcome(
+                status=StageStatus.SUCCESS,
+                suggested_next_ids=next_ids,
+                context_updates={context_key: answer.text or str(answer.value or "")},
+            )
+
         # 1. Derive choices from outgoing edges
         edges = graph.outgoing_edges(node.id)
         if not edges:

@@ -77,10 +77,16 @@ class CodergenHandler(Handler):
 
 
 def _expand_variables(text: str, graph: "Graph", context: "Context") -> str:
-    """Expand $goal and other template variables."""
+    """Expand $goal and context variables in prompt text."""
     result = text
     if "$goal" in result:
         result = result.replace("$goal", graph.goal or "")
+    # Expand all context keys as $key variables (longest keys first to avoid
+    # partial matches, e.g. $foo.bar before $foo)
+    for key, val in sorted(context.snapshot().items(), key=lambda kv: -len(kv[0])):
+        placeholder = f"${key}"
+        if placeholder in result:
+            result = result.replace(placeholder, str(val))
     return result
 
 

@@ -30,23 +30,32 @@ digraph develop_feature {
         label="Planner",
         prompt="You are the feature planner. Goal: $goal
 
-Before anything else, check whether test_results.txt exists in the working directory.
-If it does, read it — those are test failures from the previous implementation attempt.
+Before anything else:
+- Check whether test_results.txt exists. If it does, read it — those are test failures from the previous attempt.
+- Check whether revision_notes is non-empty in the context (value: '$human.freeform.text'). If it is, this is a revision pass — treat that text as the user's feedback on the previous spec and incorporate it into the updated spec.
 
 Your tasks:
 1. Review any existing spec.md for context.
 2. If test_results.txt exists, present the failures to the user and ask what to change in the spec to address them.
-3. Ask the user clarifying questions about: scope, acceptance criteria, edge cases, files to modify, and constraints.
-4. Write a complete spec.md containing:
+3. If revision feedback was provided (see above), acknowledge it and explain how you are incorporating it.
+4. Ask the user any remaining clarifying questions about: scope, acceptance criteria, edge cases, files to modify, and constraints.
+5. Write a complete spec.md containing:
    - Feature description and motivation
    - Acceptance criteria (specific and testable)
    - Files to create or modify
    - Edge cases to handle
    - Technical constraints
    - Definition of done
-5. Tell the user you have written spec.md and summarise its contents.
+6. Tell the user you have written spec.md and summarise its contents.
 
 Do not call yourself done until spec.md is written and you have answered the user's questions."
+    ]
+
+    revision_input [
+        shape=hexagon,
+        label="What would you like to revise?",
+        "human.freeform"="true",
+        "human.freeform.context_key"="human.freeform.text"
     ]
 
     planner_gate [
@@ -65,7 +74,7 @@ Do not call yourself done until spec.md is written and you have answered the use
     reset_state [
         shape=parallelogram,
         label="Reset state",
-        tool_command="echo 0 > .revise_count && rm -f verdict.txt review_notes.md change_summary.md change_type.txt test_results.txt"
+        tool_command="echo 0 > .revise_count && rm -f verdict.txt review_notes.md change_summary.md change_type.txt test_results.txt revision_notes.txt"
     ]
 
     lock_spec [
@@ -182,7 +191,9 @@ with the changes made in this diff. Avoid redundancy and keep the book concise a
     planner_llm -> planner_gate
 
     planner_gate -> unlock_spec    [label="[P] Proceed"]
-    planner_gate -> planner_llm    [label="[R] Revise spec"]
+    planner_gate -> revision_input [label="[R] Revise spec"]
+
+    revision_input -> planner_llm
 
     unlock_spec -> reset_state
     reset_state -> lock_spec
