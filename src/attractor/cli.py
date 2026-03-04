@@ -190,6 +190,54 @@ def cmd_lint(args: argparse.Namespace) -> int:
     return cmd_validate(args)
 
 
+def cmd_render(args: argparse.Namespace) -> int:
+    """Render a DOT pipeline file to PNG (or other format) using Graphviz."""
+    import shutil
+    import subprocess
+
+    dot_file = Path(args.dot_file)
+    if not dot_file.exists():
+        print(f"Error: File not found: {dot_file}", file=sys.stderr)
+        return 1
+
+    if not shutil.which("dot"):
+        print(
+            "Error: Graphviz 'dot' command not found.\n"
+            "Install it with:\n"
+            "  sudo apt install graphviz    # Debian/Ubuntu\n"
+            "  brew install graphviz        # macOS",
+            file=sys.stderr,
+        )
+        return 1
+
+    fmt = args.format
+    if args.output:
+        out_path = Path(args.output)
+    else:
+        out_path = dot_file.with_suffix(f".{fmt}")
+
+    result = subprocess.run(
+        ["dot", f"-T{fmt}", str(dot_file), "-o", str(out_path)],
+        capture_output=True,
+        text=True,
+    )
+
+    if result.returncode != 0:
+        print(f"Error: Graphviz failed:\n{result.stderr}", file=sys.stderr)
+        return 1
+
+    print(f"Rendered: {out_path}")
+
+    if args.open:
+        import shlex
+        opener = "xdg-open"
+        if not shutil.which(opener):
+            opener = "open"  # macOS fallback
+        subprocess.Popen([opener, str(out_path)])
+
+    return 0
+
+
 def cmd_show(args: argparse.Namespace) -> int:
     """Show parsed graph structure."""
     from .transforms import prepare_pipeline
@@ -264,6 +312,17 @@ def build_parser() -> argparse.ArgumentParser:
     lint_parser = subparsers.add_parser("lint", help="Alias for validate")
     lint_parser.add_argument("dot_file", help="Path to the .dot file")
     lint_parser.set_defaults(func=cmd_lint)
+
+    # render
+    render_parser = subparsers.add_parser("render", help="Render pipeline to PNG/SVG using Graphviz")
+    render_parser.add_argument("dot_file", help="Path to the .dot file")
+    render_parser.add_argument("--format", "-f", default="png",
+                               choices=["png", "svg", "pdf", "jpg"],
+                               help="Output format (default: png)")
+    render_parser.add_argument("--output", "-o", help="Output file path (default: <input>.<format>)")
+    render_parser.add_argument("--open", action="store_true",
+                               help="Open the rendered image after creating it")
+    render_parser.set_defaults(func=cmd_render)
 
     # show
     show_parser = subparsers.add_parser("show", help="Show parsed graph structure")

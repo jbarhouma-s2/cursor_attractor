@@ -1,9 +1,18 @@
-.venv/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
 *.pyo
+.venv/
 *.egg-info/
 dist/
 build/
+
+# Attractor run artifacts
 attractor_runs/
 hello.py
+
+# Rendered images (generated from .dot files)
+examples/*.png
+examples/*.svg
+examples/*.pdf
+examples/*.jpg
