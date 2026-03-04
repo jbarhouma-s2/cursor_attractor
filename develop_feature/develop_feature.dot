@@ -1,0 +1,210 @@
+// Feature Development Pipeline
+// A self-correcting development loop: plan → implement → review → document → test → done
+//
+// Flow:
+//   planner (interview) → housekeeping → implementer → reviewer
+//     REVISE → revise_gate (max 7 attempts) → implementer (loop) or give_up
+//     APPROVE → documenter
+//       FEATURE_CHANGE → implementer (write tests) → reviewer → documenter
+//       TEST_CHANGE    → tester
+//         pass → finish
+//         fail → planner (replan with test results)
+
+digraph develop_feature {
+    graph [
+        goal="Implement the requested feature",
+        label="Feature Development Pipeline"
+    ]
+    rankdir=LR
+    node [shape=box, timeout="900s"]
+
+    // ── Entry / Exit ──────────────────────────────────────────────────────────
+
+    start   [shape=Mdiamond, label="Start"]
+    finish  [shape=Msquare,  label="Done"]
+    give_up [shape=Msquare,  label="Give Up — too many revisions"]
+
+    // ── Planner ───────────────────────────────────────────────────────────────
+
+    planner_llm [
+        label="Planner",
+        prompt="You are the feature planner. Goal: $goal
+
+Before anything else, check whether test_results.txt exists in the working directory.
+If it does, read it — those are test failures from the previous implementation attempt.
+
+Your tasks:
+1. Review any existing spec.md for context.
+2. If test_results.txt exists, present the failures to the user and ask what to change in the spec to address them.
+3. Ask the user clarifying questions about: scope, acceptance criteria, edge cases, files to modify, and constraints.
+4. Write a complete spec.md containing:
+   - Feature description and motivation
+   - Acceptance criteria (specific and testable)
+   - Files to create or modify
+   - Edge cases to handle
+   - Technical constraints
+   - Definition of done
+5. Tell the user you have written spec.md and summarise its contents.
+
+Do not call yourself done until spec.md is written and you have answered the user's questions."
+    ]
+
+    planner_gate [
+        shape=hexagon,
+        label="Spec ready to implement?"
+    ]
+
+    // ── Housekeeping (runs after planner approves) ────────────────────────────
+
+    unlock_spec [
+        shape=parallelogram,
+        label="Unlock spec.md",
+        tool_command="chmod 644 spec.md 2>/dev/null || true"
+    ]
+
+    reset_state [
+        shape=parallelogram,
+        label="Reset state",
+        tool_command="echo 0 > .revise_count && rm -f verdict.txt review_notes.md change_summary.md change_type.txt test_results.txt"
+    ]
+
+    lock_spec [
+        shape=parallelogram,
+        label="Lock spec.md",
+        tool_command="chmod 444 spec.md"
+    ]
+
+    // unlock_for_replan is needed when tests fail and we loop back to the planner:
+    // spec.md is locked from the previous cycle and must be unlocked before the
+    // planner can write a revised spec. reset_state runs later (after planner_gate),
+    // so test_results.txt is still available for the planner to read here.
+    unlock_for_replan [
+        shape=parallelogram,
+        label="Unlock spec.md for replan",
+        tool_command="chmod 644 spec.md 2>/dev/null || true"
+    ]
+
+    // ── Implementation cycle ──────────────────────────────────────────────────
+
+    implementer [
+        label="Implementer",
+        prompt="You are the implementer. spec.md is READ-ONLY — do NOT modify it.
+
+Determine your current mode by checking these files in order:
+
+  REVISE mode  — review_notes.md exists: fix every issue listed in it.
+  TESTS mode   — change_summary.md exists and review_notes.md does NOT exist:
+                 read change_summary.md and write comprehensive tests for
+                 everything it describes.
+  IMPLEMENT mode — neither file exists: implement the feature from scratch.
+
+In all modes:
+1. Read spec.md for requirements and constraints.
+2. Make all necessary code changes.
+3. Run any linters or type-checkers that apply.
+4. Stage and commit all changes with a message prefixed by [REVISE], [TESTS], or [IMPLEMENT].
+5. DO NOT run any tests at this stage."
+    ]
+
+    // ── Review cycle ──────────────────────────────────────────────────────────
+
+    reviewer [
+        label="Reviewer",
+        prompt="You are the code reviewer.
+
+1. Run: git diff HEAD~1 HEAD
+2. Read spec.md
+
+Evaluate the commit for:
+- Correctness: does it satisfy spec.md?
+- Completeness: are all acceptance criteria met? is the definition of done satisfied?
+- Code quality: clean, readable, no obvious bugs, minimal code duplication
+- Edge cases: are they handled?
+
+Write your verdict:
+- verdict.txt: exactly one line containing either APPROVE or REVISE (nothing else)
+- review_notes.md: ONLY if verdict is REVISE — write clear, numbered, actionable
+  items that must be fixed. Do not write this file if your verdict is APPROVE."
+    ]
+
+    check_review [
+        shape=parallelogram,
+        label="Check verdict",
+        tool_command="grep -q APPROVE verdict.txt"
+    ]
+
+    // Increment the revision counter and fail (→ give_up) once it exceeds 7.
+    // Uses $(cat ...) to avoid Python context-key expansion on shell variables.
+    revise_gate [
+        shape=parallelogram,
+        label="Revise gate (max 7)",
+        tool_command="expr $(cat .revise_count 2>/dev/null || echo 0) + 1 > .revise_count; test $(cat .revise_count) -le 7"
+    ]
+
+    // ── Documentation & change classification ────────────────────────────────
+
+    documenter [
+        label="Documenter",
+        prompt="You are the documenter.
+
+1. Delete review_notes.md and verdict.txt if they exist — they are now stale.
+2. Run: git diff HEAD~1 HEAD
+3. Write change_summary.md: a concise summary of what changed, why, and which
+   files were affected.
+4. Write change_type.txt: one line containing exactly one of:
+     FEATURE_CHANGE  — the commit primarily added or modified application/feature code
+     TEST_CHANGE     — the commit primarily added or modified test files
+5. There should be a directory for this project in the root of the repository called the_book made up of markdown files
+that succinctly describe the entire project. If it doesn't exist, create it. Add to/update the relevant parts of the book
+with the changes made in this diff. Avoid redundancy and keep the book concise and to the point."
+    ]
+
+    check_doc [
+        shape=parallelogram,
+        label="Check change type",
+        tool_command="grep -q FEATURE_CHANGE change_type.txt"
+    ]
+
+    // ── Tester ────────────────────────────────────────────────────────────────
+    // CUSTOMIZE: replace the tool_command value with your project's test command.
+    // Output is captured to test_results.txt so the planner can read it on failure.
+    tester [
+        shape=parallelogram,
+        label="Run tests",
+        tool_command="python -m pytest -v > test_results.txt 2>&1",
+        timeout="300s"
+    ]
+
+    // ── Edges ─────────────────────────────────────────────────────────────────
+
+    start -> planner_llm
+
+    planner_llm -> planner_gate
+
+    planner_gate -> unlock_spec    [label="[P] Proceed"]
+    planner_gate -> planner_llm    [label="[R] Revise spec"]
+
+    unlock_spec -> reset_state
+    reset_state -> lock_spec
+    lock_spec   -> implementer
+
+    implementer -> reviewer
+
+    reviewer -> check_review
+
+    check_review -> documenter   [condition="outcome=success", label="APPROVE"]
+    check_review -> revise_gate  [condition="outcome=fail",    label="REVISE"]
+
+    revise_gate -> implementer   [condition="outcome=success", label="retry"]
+    revise_gate -> give_up       [condition="outcome=fail",    label="too many revisions"]
+
+    documenter -> check_doc
+
+    check_doc -> implementer  [condition="outcome=success", label="FEATURE_CHANGE: write tests"]
+    check_doc -> tester       [condition="outcome=fail",    label="TEST_CHANGE: run tests"]
+
+    tester -> finish            [condition="outcome=success"]
+    tester -> unlock_for_replan [condition="outcome=fail",    label="tests failed"]
+
+    unlock_for_replan -> planner_llm
+}

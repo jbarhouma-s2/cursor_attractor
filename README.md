@@ -31,11 +31,15 @@ export CURSOR_API_KEY=your_api_key_here
 
 ### 3. Install Attractor
 
+Create a virtual environment and install in editable mode:
+
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e .
-# or with uv:
-uv pip install -e .
 ```
+
+You'll need to activate the venv once per terminal session (`source .venv/bin/activate`) before using the `attractor` command.
 
 ---
 
@@ -92,6 +96,10 @@ attractor run <file.dot>          Run a pipeline
 
 attractor validate <file.dot>     Validate pipeline structure
 attractor lint <file.dot>         Alias for validate
+attractor render <file.dot>       Render pipeline graph to image (requires Graphviz)
+  --format / -f FORMAT             Output format: png, svg, pdf, jpg (default: png)
+  --output / -o PATH               Output file path (default: <input>.<format>)
+  --open                           Open the rendered image after creating it
 attractor show <file.dot>         Show parsed graph structure
 attractor serve                   Start HTTP API server
   --host HOST                      Bind host (default: 127.0.0.1)
