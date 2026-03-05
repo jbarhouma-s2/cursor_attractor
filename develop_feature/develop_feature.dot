@@ -12,7 +12,7 @@
 
 digraph develop_feature {
     graph [
-        goal="When the develop_feature.dot reaches the `Spec ready to implement?` stage, the planner_llm's output is written to response.md in the attractor_runs directory. Also output this to the terminal so the user can see & respond easier.",
+        goal="",
         label="Feature Development Pipeline"
     ]
     rankdir=LR

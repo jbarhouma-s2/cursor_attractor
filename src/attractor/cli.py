@@ -26,9 +26,47 @@ def render_stage_response(event: "Event") -> str:
     return "\n".join(lines)
 
 
+def _is_non_empty_goal(value: Optional[str]) -> bool:
+    """Return True when a goal string has non-whitespace content."""
+    return bool(value and str(value).strip())
+
+
+def _goal_from_resume_checkpoint(resume_from: Optional[Path]) -> str:
+    """Read graph.goal from checkpoint context when resuming."""
+    if not resume_from or not resume_from.exists():
+        return ""
+
+    try:
+        from .models import Checkpoint
+
+        checkpoint = Checkpoint.load(resume_from)
+        goal = checkpoint.context_values.get("graph.goal", "")
+        return str(goal) if goal is not None else ""
+    except Exception:
+        # Resume should still proceed even if checkpoint goal parsing fails.
+        return ""
+
+
+def _prompt_for_goal(max_attempts: int = 3) -> str:
+    """Prompt the user for a non-empty goal, retrying up to max_attempts."""
+    for attempt in range(1, max_attempts + 1):
+        try:
+            goal = input("What feature do you want to build? ")
+        except EOFError:
+            goal = ""
+
+        if _is_non_empty_goal(goal):
+            return goal
+
+        if attempt < max_attempts:
+            print("Error: Goal cannot be empty. Please enter a non-empty goal.")
+
+    return ""
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Run a DOT pipeline file."""
-    from .transforms import prepare_pipeline
+    from .transforms import VariableExpansionTransform, prepare_pipeline
     from .validator import Severity, ValidationError
     from .engine import RunConfig, run_pipeline
     from .handlers.registry import build_default_registry
@@ -61,6 +99,35 @@ def cmd_run(args: argparse.Namespace) -> int:
     if errors:
         print(f"\nPipeline has {len(errors)} error(s). Aborting.", file=sys.stderr)
         return 1
+
+    resume_from = Path(args.resume) if args.resume else None
+
+    resume_goal = _goal_from_resume_checkpoint(resume_from)
+    cli_goal = args.goal if _is_non_empty_goal(args.goal) else ""
+    graph_goal = graph.goal if _is_non_empty_goal(graph.goal) else ""
+
+    if _is_non_empty_goal(resume_goal):
+        graph.attrs["goal"] = resume_goal
+    elif _is_non_empty_goal(cli_goal):
+        graph.attrs["goal"] = cli_goal
+    elif _is_non_empty_goal(graph_goal):
+        graph.attrs["goal"] = graph_goal
+    else:
+        if args.auto_approve:
+            print(
+                "Error: No goal specified. Use --goal to provide one in auto-approve mode.",
+                file=sys.stderr,
+            )
+            return 1
+        prompted_goal = _prompt_for_goal()
+        if not _is_non_empty_goal(prompted_goal):
+            print("Error: No goal specified.", file=sys.stderr)
+            return 1
+        graph.attrs["goal"] = prompted_goal
+
+    # Goal can come from resume context, --goal, DOT, or prompt. Re-apply variable
+    # expansion so node prompts/labels always match the final graph goal value.
+    graph = VariableExpansionTransform().apply(graph)
 
     # Configure backend
     from .backends.cursor_cli import CursorCLIBackend, SimulationBackend
@@ -98,7 +165,6 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     # Configure run
     logs_root = Path(args.logs_dir) if args.logs_dir else None
-    resume_from = Path(args.resume) if args.resume else None
 
     config = RunConfig(
         logs_root=logs_root,
@@ -316,6 +382,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--resume", help="Path to checkpoint.json to resume from")
     run_parser.add_argument("--auto-approve", dest="auto_approve", action="store_true",
                             help="Auto-approve all human gates")
+    run_parser.add_argument("--goal", help="Override pipeline goal for this run")
     run_parser.add_argument("--force", action="store_true",
                             help="Continue even if Cursor CLI is not found")
     run_parser.add_argument("--verbose", "-v", action="store_true",

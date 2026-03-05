@@ -20,13 +20,19 @@ class VariableExpansionTransform(Transform):
 
     def apply(self, graph: "Graph") -> "Graph":
         goal = graph.goal
-        if not goal:
-            return graph
         for node in graph.nodes.values():
-            if "prompt" in node.attrs and "$goal" in str(node.attrs["prompt"]):
-                node.attrs["prompt"] = str(node.attrs["prompt"]).replace("$goal", goal)
-            if "label" in node.attrs and "$goal" in str(node.attrs["label"]):
-                node.attrs["label"] = str(node.attrs["label"]).replace("$goal", goal)
+            for attr_name in ("prompt", "label"):
+                if attr_name not in node.attrs:
+                    continue
+                template_key = f"__attractor_template_{attr_name}"
+                template = node.attrs.get(template_key)
+                if template is None:
+                    template = str(node.attrs[attr_name])
+                    node.attrs[template_key] = template
+                if goal:
+                    node.attrs[attr_name] = str(template).replace("$goal", goal)
+                else:
+                    node.attrs[attr_name] = str(template)
         return graph
 
 

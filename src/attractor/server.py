@@ -83,6 +83,7 @@ def _create_app() -> "Flask":
         data = request.get_json(force=True)
         dot_source = data.get("dot_source", "")
         logs_dir = data.get("logs_dir")
+        request_goal = data.get("goal", "")
 
         if not dot_source:
             return jsonify({"error": "dot_source is required"}), 400
@@ -90,7 +91,7 @@ def _create_app() -> "Flask":
         run_id = str(uuid.uuid4())[:8]
 
         try:
-            from .transforms import prepare_pipeline
+            from .transforms import VariableExpansionTransform, prepare_pipeline
             from .validator import Severity
             graph, diagnostics = prepare_pipeline(dot_source)
             errors = [d for d in diagnostics if d.severity == Severity.ERROR]
@@ -101,6 +102,14 @@ def _create_app() -> "Flask":
                 }), 422
         except Exception as exc:
             return jsonify({"error": f"Parse error: {exc}"}), 422
+
+        if request_goal is not None and str(request_goal).strip():
+            graph.attrs["goal"] = str(request_goal)
+
+        if not str(graph.goal).strip():
+            return jsonify({"error": "No goal specified. Provide goal in request body."}), 400
+
+        graph = VariableExpansionTransform().apply(graph)
 
         logs_root = Path(logs_dir) / run_id if logs_dir else Path(f"attractor_runs/{run_id}")
         ctx = Context()
