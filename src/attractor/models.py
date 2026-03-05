@@ -254,6 +254,7 @@ class Outcome:
     context_updates: Dict[str, Any] = field(default_factory=dict)
     notes: str = ""
     failure_reason: str = ""
+    response_text: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -263,6 +264,7 @@ class Outcome:
             "context_updates": self.context_updates,
             "notes": self.notes,
             "failure_reason": self.failure_reason,
+            "response_text": self.response_text,
         }
 
     @classmethod
@@ -279,6 +281,7 @@ class Outcome:
             context_updates=data.get("context_updates", {}),
             notes=data.get("notes", ""),
             failure_reason=data.get("failure_reason", ""),
+            response_text=data.get("response_text", ""),
         )
 
 

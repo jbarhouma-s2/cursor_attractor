@@ -94,6 +94,15 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     # Set up event handler
     def on_event(event: Event) -> None:
+        if event.type.value == "stage_response":
+            name = event.data.get("name", "")
+            response = event.data.get("response_text", "")
+            header = f"┌─ Response from: {name} "
+            print(header + "─" * max(0, 62 - len(header)))
+            print(response)
+            print("└" + "─" * 61)
+            return
+
         if args.verbose or args.events:
             print(f"  [{event.type.value}] {event.data}")
         elif event.type.value in ("stage_started", "stage_completed", "stage_failed"):

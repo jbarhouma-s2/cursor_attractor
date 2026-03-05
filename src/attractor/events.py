@@ -35,6 +35,9 @@ class EventType(str, Enum):
     # Checkpoints
     CHECKPOINT_SAVED = "checkpoint_saved"
 
+    # LLM response
+    STAGE_RESPONSE = "stage_response"
+
     # General
     LOG = "log"
 
@@ -111,6 +114,10 @@ def emit_stage_failed(emitter: EventEmitter, name: str, index: int, error: str, 
 
 def emit_stage_retrying(emitter: EventEmitter, name: str, index: int, attempt: int, delay: float) -> None:
     emitter.emit_type(EventType.STAGE_RETRYING, name=name, index=index, attempt=attempt, delay=delay)
+
+
+def emit_stage_response(emitter: EventEmitter, name: str, response_text: str) -> None:
+    emitter.emit_type(EventType.STAGE_RESPONSE, name=name, response_text=response_text)
 
 
 def emit_checkpoint_saved(emitter: EventEmitter, node_id: str) -> None:

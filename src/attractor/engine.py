@@ -28,6 +28,7 @@ from .events import (
     emit_pipeline_started,
     emit_stage_completed,
     emit_stage_failed,
+    emit_stage_response,
     emit_stage_retrying,
     emit_stage_started,
 )
@@ -396,6 +397,9 @@ def _execute_loop(
             emit_stage_completed(emitter, node.id, node_index, stage_duration)
         else:
             emit_stage_failed(emitter, node.id, node_index, outcome.failure_reason, False)
+
+        if outcome.response_text and outcome.response_text.strip():
+            emit_stage_response(emitter, node.label, outcome.response_text)
 
         # Record completion
         completed_nodes.append(node.id)

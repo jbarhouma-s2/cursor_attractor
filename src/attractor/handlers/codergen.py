@@ -76,6 +76,7 @@ class CodergenHandler(Handler):
                 "last_stage": node.id,
                 "last_response": response_text[:200],
             },
+            response_text=response_text,
         )
         _write_status(stage_dir, outcome)
         return outcome
