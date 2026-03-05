@@ -12,7 +12,7 @@
 
 digraph develop_feature {
     graph [
-        goal="Implement the requested feature",
+        goal="When the develop_feature.dot reaches the `Spec ready to implement?` stage, the planner_llm's output is written to response.md in the attractor_runs directory. Also output this to the terminal so the user can see & respond easier.",
         label="Feature Development Pipeline"
     ]
     rankdir=LR
@@ -28,6 +28,7 @@ digraph develop_feature {
 
     planner_llm [
         label="Planner",
+        llm_model="opus-4.6",
         prompt="You are the feature planner. Goal: $goal
 
 Before anything else:
@@ -97,6 +98,7 @@ Do not call yourself done until spec.md is written and you have answered the use
 
     implementer [
         label="Implementer",
+        llm_model="gpt-5.3-codex",
         prompt="You are the implementer. spec.md is READ-ONLY — do NOT modify it.
 
 Determine your current mode by checking these files in order:
@@ -119,6 +121,7 @@ In all modes:
 
     reviewer [
         label="Reviewer",
+        llm_model="gpt-5.2-codex-xhigh",
         prompt="You are the code reviewer.
 
 1. Run: git diff HEAD~1 HEAD
@@ -163,9 +166,28 @@ Write your verdict:
 4. Write change_type.txt: one line containing exactly one of:
      FEATURE_CHANGE  — the commit primarily added or modified application/feature code
      TEST_CHANGE     — the commit primarily added or modified test files
-5. There should be a directory for this project in the root of the repository called the_book made up of markdown files
-that succinctly describe the entire project. If it doesn't exist, create it. Add to/update the relevant parts of the book
-with the changes made in this diff. Avoid redundancy and keep the book concise and to the point."
+5. Update the_book/ according to these rules:
+
+   STRUCTURE
+   - the_book/code/   — documents application and feature code
+   - the_book/tests/  — documents test coverage and test design decisions
+   - Files in each section are numbered (e.g. 01_overview.md) and may reference
+     each other (e.g. 'See the_book/code/02_architecture.md').
+   - Create any missing files or directories only if genuinely needed.
+
+   EDITING RULES (follow strictly)
+   - Read every existing file in the relevant section before writing anything.
+   - If existing content already covers what you need to say, EDIT it — do not
+     add a new section or file.
+   - Only create a new file if the topic has no home in any existing file.
+   - Keep entries concise and non-redundant. Remove stale content that the diff
+     has made obsolete.
+
+   WHAT TO DOCUMENT
+   - For a FEATURE_CHANGE: update the_book/code/ for the feature; do not touch
+     the_book/tests/ unless test helpers or fixtures were also added.
+   - For a TEST_CHANGE: update the_book/tests/ to reflect what is now tested and
+     why; cross-reference the relevant the_book/code/ file(s) where useful."
     ]
 
     check_doc [
