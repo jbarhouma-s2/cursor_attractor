@@ -15,6 +15,9 @@ dependencies = [
 [project.scripts]
 attractor = "attractor.cli:main"
 
+[project.optional-dependencies]
+test = ["pytest>=8.0"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/attractor"]
 
