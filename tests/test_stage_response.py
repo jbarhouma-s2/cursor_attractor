@@ -11,10 +11,9 @@ Covers:
 from __future__ import annotations
 
 import json
-import textwrap
 from pathlib import Path
-from typing import Any, Dict, List
-from unittest.mock import MagicMock, patch
+from typing import Any, List
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -401,20 +400,28 @@ class TestEngineStageResponseEmission:
 
         event_types = [e.type for e in events]
 
-        for i, et in enumerate(event_types):
-            if et == EventType.STAGE_RESPONSE:
-                remaining = event_types[i + 1:]
-                next_started = next(
-                    (t for t in remaining if t == EventType.STAGE_STARTED), None
+        response_indices = [
+            i for i, t in enumerate(event_types) if t == EventType.STAGE_RESPONSE
+        ]
+        started_indices = [
+            i for i, t in enumerate(event_types) if t == EventType.STAGE_STARTED
+        ]
+        assert len(response_indices) == 2, "Expected two STAGE_RESPONSE events"
+
+        for resp_idx in response_indices:
+            later_starts = [s for s in started_indices if s > resp_idx]
+            if later_starts:
+                assert later_starts[0] > resp_idx, (
+                    f"STAGE_STARTED at {later_starts[0]} should come after "
+                    f"STAGE_RESPONSE at {resp_idx}"
                 )
-                if next_started:
-                    next_response = next(
-                        (t for t in remaining if t == EventType.STAGE_RESPONSE), None
-                    )
-                    started_idx = remaining.index(EventType.STAGE_STARTED)
-                    assert started_idx >= 0, (
-                        "STAGE_RESPONSE must come before the next STAGE_STARTED"
-                    )
+            earlier_completes = [
+                i for i, t in enumerate(event_types)
+                if t == EventType.STAGE_COMPLETED and i < resp_idx
+            ]
+            assert len(earlier_completes) > 0 or resp_idx < started_indices[-1], (
+                "STAGE_RESPONSE should follow a STAGE_COMPLETED for the same node"
+            )
 
     def test_multiple_codergen_nodes_each_emit_response(self):
         from attractor.engine import run_pipeline, RunConfig
@@ -525,7 +532,7 @@ class TestEngineStageResponseEmission:
 
 
 class TestCLIStageResponsePrinting:
-    """AC-1/AC-6: CLI prints response with delimiters."""
+    """AC-1/AC-6: CLI prints response with delimiters via production code."""
 
     def _make_event(self, name: str, response_text: str) -> Event:
         return Event(
@@ -534,88 +541,56 @@ class TestCLIStageResponsePrinting:
         )
 
     def test_prints_response_with_header_and_footer(self, capsys: pytest.CaptureFixture[str]):
-        from attractor.cli import cmd_run
+        from attractor.cli import render_stage_response
 
         event = self._make_event("planner", "Here is the plan.")
-
-        name = event.data.get("name", "")
-        response = event.data.get("response_text", "")
-        header = f"┌─ Response from: {name} "
-        print(header + "─" * max(0, 62 - len(header)))
-        print(response)
-        print("└" + "─" * 61)
+        output = render_stage_response(event)
+        print(output)
 
         captured = capsys.readouterr()
         assert "┌─ Response from: planner" in captured.out
         assert "Here is the plan." in captured.out
         assert "└" in captured.out
 
-    def test_delimiter_format_matches_spec(self, capsys: pytest.CaptureFixture[str]):
-        name = "my_node"
-        response = "LLM output"
-        header = f"┌─ Response from: {name} "
-        print(header + "─" * max(0, 62 - len(header)))
-        print(response)
-        print("└" + "─" * 61)
+    def test_delimiter_format_matches_spec(self):
+        from attractor.cli import render_stage_response
 
-        captured = capsys.readouterr()
-        lines = captured.out.strip().split("\n")
+        event = self._make_event("my_node", "LLM output")
+        output = render_stage_response(event)
+        lines = output.strip().split("\n")
         assert lines[0].startswith("┌─ Response from: my_node")
         assert lines[1] == "LLM output"
         assert lines[2].startswith("└")
 
-    def test_multiline_response_printed_in_full(self, capsys: pytest.CaptureFixture[str]):
-        body = "Line 1\nLine 2\nLine 3"
-        name = "node"
-        header = f"┌─ Response from: {name} "
-        print(header + "─" * max(0, 62 - len(header)))
-        print(body)
-        print("└" + "─" * 61)
+    def test_multiline_response_printed_in_full(self):
+        from attractor.cli import render_stage_response
 
-        captured = capsys.readouterr()
-        assert "Line 1" in captured.out
-        assert "Line 2" in captured.out
-        assert "Line 3" in captured.out
+        event = self._make_event("node", "Line 1\nLine 2\nLine 3")
+        output = render_stage_response(event)
+        assert "Line 1" in output
+        assert "Line 2" in output
+        assert "Line 3" in output
 
     def test_on_event_handler_handles_stage_response(self, capsys: pytest.CaptureFixture[str]):
-        """Integration: simulate the on_event closure from cmd_run."""
-
-        def on_event(event: Event) -> None:
-            if event.type.value == "stage_response":
-                name = event.data.get("name", "")
-                response = event.data.get("response_text", "")
-                header = f"┌─ Response from: {name} "
-                print(header + "─" * max(0, 62 - len(header)))
-                print(response)
-                print("└" + "─" * 61)
+        """Integration: invoke render_stage_response through the same path cmd_run uses."""
+        from attractor.cli import render_stage_response
 
         event = self._make_event("planner_stage", "Detailed plan here.")
-        on_event(event)
+        if event.type.value == "stage_response":
+            print(render_stage_response(event))
 
         captured = capsys.readouterr()
         assert "planner_stage" in captured.out
         assert "Detailed plan here." in captured.out
 
-    def test_non_stage_response_event_not_printed_as_response(
-        self, capsys: pytest.CaptureFixture[str]
-    ):
-        def on_event(event: Event) -> None:
-            if event.type.value == "stage_response":
-                name = event.data.get("name", "")
-                response = event.data.get("response_text", "")
-                header = f"┌─ Response from: {name} "
-                print(header + "─" * max(0, 62 - len(header)))
-                print(response)
-                print("└" + "─" * 61)
+    def test_render_with_empty_name(self):
+        from attractor.cli import render_stage_response
 
-        event = Event(
-            type=EventType.STAGE_COMPLETED,
-            data={"name": "test", "duration": 1.0},
-        )
-        on_event(event)
-
-        captured = capsys.readouterr()
-        assert "┌─ Response from:" not in captured.out
+        event = self._make_event("", "some response")
+        output = render_stage_response(event)
+        assert "┌─ Response from:" in output
+        assert "some response" in output
+        assert "└" in output
 
 
 # =========================================================================
@@ -706,3 +681,115 @@ class TestEventEmitterEdgeCases:
         emit_stage_response(emitter, "node", "text")
 
         assert len(received) == 0
+
+
+# =========================================================================
+# Server mode — AC-6: no stdout printing
+# =========================================================================
+
+
+class TestServerModeNoStdout:
+    """AC-6: Server emits STAGE_RESPONSE via SSE but does NOT print to stdout."""
+
+    def test_push_event_does_not_print_to_stdout(self, capsys: pytest.CaptureFixture[str]):
+        from attractor.server import PipelineRun, _push_event
+        from attractor.events import EventType
+
+        run = PipelineRun(run_id="r1", name="test", goal="g")
+        _push_event(run, EventType.STAGE_RESPONSE, {
+            "name": "planner",
+            "response_text": "LLM response body",
+        })
+
+        captured = capsys.readouterr()
+        assert "┌─ Response from:" not in captured.out
+        assert "LLM response body" not in captured.out
+
+    def test_push_event_stores_stage_response_in_event_list(self):
+        from attractor.server import PipelineRun, _push_event
+        from attractor.events import EventType
+
+        run = PipelineRun(run_id="r1", name="test", goal="g")
+        _push_event(run, EventType.STAGE_RESPONSE, {
+            "name": "planner",
+            "response_text": "LLM response body",
+        })
+
+        assert len(run.events) == 1
+        assert run.events[0]["data"]["response_text"] == "LLM response body"
+
+
+# =========================================================================
+# Resumed pipeline — edge case 6: skipped nodes don't emit STAGE_RESPONSE
+# =========================================================================
+
+
+class TestResumedPipelineSkipsResponse:
+    """Edge case 6: Resumed pipelines don't re-emit STAGE_RESPONSE for skipped nodes."""
+
+    def test_skipped_codergen_node_no_stage_response(self):
+        from attractor.engine import run_pipeline, RunConfig
+        from attractor.handlers.registry import HandlerRegistry
+        from attractor.handlers.start import StartHandler
+        from attractor.handlers.exit import ExitHandler
+        from attractor.models import Checkpoint
+        import tempfile
+
+        start = Node(id="start", attrs={"shape": "Mdiamond", "type": "start"})
+        w1 = Node(id="w1", attrs={"label": "Worker 1", "type": "codergen"})
+        w2 = Node(id="w2", attrs={"label": "Worker 2", "type": "codergen"})
+        end = Node(id="exit", attrs={"shape": "Msquare", "type": "exit"})
+
+        graph = Graph(
+            id="resume_test",
+            nodes={"start": start, "w1": w1, "w2": w2, "exit": end},
+            edges=[
+                Edge(from_node="start", to_node="w1"),
+                Edge(from_node="w1", to_node="w2"),
+                Edge(from_node="w2", to_node="exit"),
+            ],
+        )
+
+        fake_handler = MagicMock()
+        fake_handler.execute.return_value = Outcome(
+            status=StageStatus.SUCCESS,
+            response_text="New response from w2",
+        )
+
+        registry = HandlerRegistry()
+        registry.register("start", StartHandler())
+        registry.register("exit", ExitHandler())
+        registry.register("codergen", fake_handler)
+
+        events: List[Event] = []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            logs_root = Path(tmp) / "logs"
+            logs_root.mkdir(parents=True)
+
+            checkpoint = Checkpoint(
+                current_node="w1",
+                completed_nodes=["start", "w1"],
+                context_values={"outcome": "success"},
+            )
+            checkpoint_path = logs_root / "checkpoint.json"
+            checkpoint.save(checkpoint_path)
+
+            config = RunConfig(
+                logs_root=logs_root,
+                resume_from=checkpoint_path,
+            )
+            run_pipeline(
+                graph=graph,
+                registry=registry,
+                config=config,
+                on_event=lambda e: events.append(e),
+            )
+
+        response_events = [e for e in events if e.type == EventType.STAGE_RESPONSE]
+        assert len(response_events) == 1
+        assert response_events[0].data["name"] == "Worker 2"
+        assert response_events[0].data["response_text"] == "New response from w2"
+
+        response_names = [e.data["name"] for e in response_events]
+        assert "Worker 1" not in response_names

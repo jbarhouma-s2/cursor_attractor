@@ -10,6 +10,22 @@ from pathlib import Path
 from typing import List, Optional
 
 
+def render_stage_response(event: "Event") -> str:
+    """Render a STAGE_RESPONSE event as a bordered text block.
+
+    Returns the formatted string (including trailing newline).
+    """
+    name = event.data.get("name", "")
+    response = event.data.get("response_text", "")
+    header = f"┌─ Response from: {name} "
+    lines = [
+        header + "─" * max(0, 62 - len(header)),
+        response,
+        "└" + "─" * 61,
+    ]
+    return "\n".join(lines)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Run a DOT pipeline file."""
     from .transforms import prepare_pipeline
@@ -95,12 +111,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     # Set up event handler
     def on_event(event: Event) -> None:
         if event.type.value == "stage_response":
-            name = event.data.get("name", "")
-            response = event.data.get("response_text", "")
-            header = f"┌─ Response from: {name} "
-            print(header + "─" * max(0, 62 - len(header)))
-            print(response)
-            print("└" + "─" * 61)
+            print(render_stage_response(event))
             return
 
         if args.verbose or args.events:
