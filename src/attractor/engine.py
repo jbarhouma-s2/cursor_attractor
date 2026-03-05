@@ -428,15 +428,18 @@ def _execute_loop(
             if next_edge:
                 if next_edge.loop_restart:
                     raise RuntimeError("loop_restart is not supported in this context")
+                _evict_from(next_edge.to_node, completed_nodes, node_outcomes)
                 current_node = graph.nodes[next_edge.to_node]
                 continue
 
             # Try retry_target
             if node.retry_target and node.retry_target in graph.nodes:
+                _evict_from(node.retry_target, completed_nodes, node_outcomes)
                 current_node = graph.nodes[node.retry_target]
                 continue
 
             if node.fallback_retry_target and node.fallback_retry_target in graph.nodes:
+                _evict_from(node.fallback_retry_target, completed_nodes, node_outcomes)
                 current_node = graph.nodes[node.fallback_retry_target]
                 continue
 
@@ -466,9 +469,26 @@ def _execute_loop(
                 run_id=run_id + "_restart",
             )
 
+        _evict_from(next_edge.to_node, completed_nodes, node_outcomes)
         current_node = graph.nodes[next_edge.to_node]
 
     return last_outcome
+
+
+def _evict_from(node_id: str, completed_nodes: List[str], node_outcomes: Dict[str, Any]) -> None:
+    """Remove a node and all nodes recorded after it from the completed set.
+
+    Called whenever the engine follows a back-edge (loop). The target node and
+    every node that was appended to completed_nodes after it must re-execute,
+    so they are evicted from both completed_nodes and node_outcomes.
+    """
+    if node_id not in completed_nodes:
+        return
+    idx = completed_nodes.index(node_id)
+    evicted = completed_nodes[idx:]
+    del completed_nodes[idx:]
+    for evicted_id in evicted:
+        node_outcomes.pop(evicted_id, None)
 
 
 def _find_resume_node(

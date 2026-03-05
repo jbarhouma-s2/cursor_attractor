@@ -11,6 +11,15 @@ build/
 attractor_runs/
 hello.py
 
+# Pipeline working-directory state files (ephemeral, written/deleted by pipeline nodes)
+.revise_count
+verdict.txt
+review_notes.md
+change_summary.md
+change_type.txt
+test_results.txt
+revision_notes.txt
+
 # Rendered images (generated from .dot files)
 examples/*.png
 examples/*.svg

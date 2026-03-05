@@ -35,6 +35,12 @@ class CodergenHandler(Handler):
         stage_dir.mkdir(parents=True, exist_ok=True)
         (stage_dir / "prompt.md").write_text(prompt, encoding="utf-8")
 
+        # Remove any status.json left over from a previous pass through this
+        # node so the post-execution check below only sees a freshly written one.
+        status_path = stage_dir / "status.json"
+        if status_path.exists():
+            status_path.unlink()
+
         # 3. Call LLM backend
         if self.backend is not None:
             try:
@@ -54,7 +60,6 @@ class CodergenHandler(Handler):
         (stage_dir / "response.md").write_text(response_text, encoding="utf-8")
 
         # 5. Check for auto_status override from status.json written by the backend
-        status_path = stage_dir / "status.json"
         if status_path.exists():
             try:
                 data = json.loads(status_path.read_text(encoding="utf-8"))
